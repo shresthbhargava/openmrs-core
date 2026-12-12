@@ -9,6 +9,12 @@
  */
 package org.openmrs.util;
 
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -20,6 +26,7 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.openmrs.ConceptNumeric;
 
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -32,6 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Unit tests for {@link OpenmrsUtil}.
@@ -39,6 +47,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class OpenmrsUtilUnitTest {
 
 	private List<String> moduleList;
+
+	@TempDir
+	Path tempDir;
 
 	@BeforeEach
 	public void setUp() {
@@ -473,6 +484,64 @@ public class OpenmrsUtilUnitTest {
 	public void getRuntimePropertiesFilePathName_shouldReturnNullIfPropertyFileNotExist() {
 
 		assertNull(OpenmrsUtil.getRuntimePropertiesFilePathName("app-openmrs"));
+	}
+
+	@Test
+	public void getFileAsString_shouldReturnTheContentsOfTheFile() throws IOException {
+		String content = "first line\nsecond line\n";
+		File file = Files.write(tempDir.resolve("test.txt"), content.getBytes(StandardCharsets.UTF_8)).toFile();
+
+		assertEquals(content, OpenmrsUtil.getFileAsString(file));
+	}
+
+	@Test
+	public void getFileAsString_shouldReadTheFileAsUtf8() throws IOException {
+		String content = "caf\u00e9 \u0928\u092e\u0938\u094d\u0924\u0947 \u65e5\u672c";
+		File file = Files.write(tempDir.resolve("utf8.txt"), content.getBytes(StandardCharsets.UTF_8)).toFile();
+
+		assertEquals(content, OpenmrsUtil.getFileAsString(file));
+	}
+
+	@Test
+	public void getFileAsString_shouldReturnTheWholeFileWhenLargerThanTheReadBuffer() throws IOException {
+		StringBuilder content = new StringBuilder();
+		for (int i = 0; i < 500; i++) {
+			content.append("line ").append(i).append('\n');
+		}
+		File file = Files.write(tempDir.resolve("large.txt"), content.toString().getBytes(StandardCharsets.UTF_8))
+		        .toFile();
+
+		assertEquals(content.toString(), OpenmrsUtil.getFileAsString(file));
+	}
+
+	@Test
+	public void getFileAsString_shouldReturnAnEmptyStringForAnEmptyFile() throws IOException {
+		File file = Files.createFile(tempDir.resolve("empty.txt")).toFile();
+
+		assertEquals("", OpenmrsUtil.getFileAsString(file));
+	}
+
+	@Test
+	public void getFileAsString_shouldThrowFileNotFoundExceptionIfTheFileDoesNotExist() {
+		File file = tempDir.resolve("missing.txt").toFile();
+
+		assertThrows(FileNotFoundException.class, () -> OpenmrsUtil.getFileAsString(file));
+	}
+
+	@Test
+	public void getFileAsString_shouldThrowIOExceptionIfTheFileIsADirectory() {
+		File directory = tempDir.toFile();
+
+		assertThrows(IOException.class, () -> OpenmrsUtil.getFileAsString(directory));
+	}
+
+	@Test
+	public void getFileAsString_shouldThrowIOExceptionIfTheFileCannotBeRead() throws IOException {
+		File file = Files.write(tempDir.resolve("unreadable.txt"), "secret".getBytes(StandardCharsets.UTF_8)).toFile();
+		// skipped where read permission cannot be removed, e.g. on Windows or when running as root
+		assumeTrue(file.setReadable(false) && !file.canRead());
+
+		assertThrows(IOException.class, () -> OpenmrsUtil.getFileAsString(file));
 	}
 
 }
